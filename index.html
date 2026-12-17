@@ -5,66 +5,125 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SHAXMAT.UZ — Do'stlar bilan onlayn</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Chess.js va PeerJS (Firebase o'rniga bevosita ulanish) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
-  <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     body {
-      background-color: #0b0f19;
+      background: radial-gradient(circle at top, #131b2e 0%, #090d16 100%);
       color: #f8fafc;
-      font-family: system-ui, -apple-system, sans-serif;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     }
+
+    .board-wrapper {
+      padding: 8px;
+      background: linear-gradient(145deg, #1e293b, #0f172a);
+      border: 1px solid #334155;
+      border-radius: 16px;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
+      width: 100%;
+      max-width: 480px;
+    }
+
     .board {
       display: grid;
       grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(8, 1fr);
       aspect-ratio: 1 / 1;
       width: 100%;
-      max-width: 480px;
-      border: 2px solid #334155;
-      border-radius: 12px;
+      border-radius: 10px;
       overflow: hidden;
       user-select: none;
     }
+
     .square {
+      position: relative;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: clamp(1.8rem, 7vw, 3.2rem);
       cursor: pointer;
-      position: relative;
-      transition: background-color 0.15s;
+      transition: background-color 0.12s ease;
     }
-    .light { background-color: #334155; }
-    .dark { background-color: #1e293b; }
-    .selected { background-color: #eab308 !important; color: #000; }
+
+    /* Zamonaviy ko'k-kulrang (Steel Blue) doska palitrasi */
+    .light { background-color: #dee3e6; }
+    .dark  { background-color: #7a92a5; }
+
+    .square.selected {
+      background-color: #f59e0b !important;
+    }
+
+    .square.last-move.light { background-color: #cdd26a; }
+    .square.last-move.dark  { background-color: #aaa23a; }
+
+    .square.in-check {
+      background: radial-gradient(circle, #ef4444 0%, #991b1b 75%) !important;
+    }
+
+    /* Yurish mumkin bo'lgan bo'sh katak nuqtasi */
     .valid-dot::after {
       content: '';
-      width: 28%;
-      height: 28%;
-      background-color: rgba(234, 179, 8, 0.7);
+      width: 26%;
+      height: 26%;
+      background-color: rgba(15, 23, 42, 0.28);
       border-radius: 50%;
       position: absolute;
+      pointer-events: none;
     }
-    .last-move { background-color: rgba(59, 130, 246, 0.35) !important; }
-    .white-piece { color: #ffffff; text-shadow: 0 2px 4px rgba(0,0,0,0.8); }
-    .black-piece { color: #0f172a; text-shadow: 0 0 2px rgba(255,255,255,0.6); }
+
+    /* Figura urish mumkin bo'lgan katak halqasi */
+    .valid-capture::after {
+      content: '';
+      width: 82%;
+      height: 82%;
+      border: 4px solid rgba(15, 23, 42, 0.32);
+      border-radius: 50%;
+      position: absolute;
+      pointer-events: none;
+    }
+
+    .piece-img {
+      width: 86%;
+      height: 86%;
+      object-fit: contain;
+      pointer-events: none;
+      filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+      transition: transform 0.12s ease;
+    }
+
+    .square:hover .piece-img {
+      transform: scale(1.06);
+    }
+
+    /* Koordinatalar */
+    .coord {
+      position: absolute;
+      font-size: clamp(9px, 2vw, 11px);
+      font-weight: 700;
+      line-height: 1;
+      pointer-events: none;
+      opacity: 0.78;
+    }
+    .coord-rank { top: 3px; left: 4px; }
+    .coord-file { bottom: 3px; right: 4px; }
+    .light .coord { color: #546e82; }
+    .dark  .coord { color: #e2e8f0; }
   </style>
 </head>
 <body class="min-h-screen flex flex-col items-center justify-center p-4">
 
   <!-- Header -->
-  <div class="w-full max-w-md flex items-center justify-between mb-6">
+  <div class="w-full max-w-[480px] flex items-center justify-between mb-5">
     <div class="flex items-center gap-3">
-      <div class="w-10 h-10 bg-yellow-400 text-slate-950 rounded-xl flex items-center justify-center font-bold text-2xl">
-        ♞
+      <div class="w-10 h-10 bg-amber-400 text-slate-950 rounded-xl flex items-center justify-center shadow-lg shadow-amber-400/20">
+        <img src="https://cdn.jsdelivr.net/gh/lichess-org/lila@master/public/piece/cburnett/bN.svg" class="w-7 h-7" alt="Logo" />
       </div>
       <div>
         <h1 class="font-bold text-lg leading-tight tracking-wide">SHAXMAT.UZ</h1>
-        <p class="text-xs text-slate-400">Do'stlar bilan onlayn (Firebase'siz)</p>
+        <p class="text-xs text-slate-400">Do'stlar bilan onlayn</p>
       </div>
     </div>
-    <div id="statusBadge" class="hidden text-xs px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-yellow-400">
-      Ulanmoqda...
+    <div id="statusBadge" class="hidden text-xs font-medium px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
+      Onlayn ●
     </div>
   </div>
 
@@ -77,10 +136,10 @@
 
     <label class="block text-xs font-semibold text-slate-400 uppercase mb-2">Sizning ismingiz</label>
     <input id="playerName" type="text" value="Yusuf"
-      class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 mb-5 text-white focus:outline-none focus:border-yellow-400" />
+      class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 mb-5 text-white focus:outline-none focus:border-amber-400" />
 
     <button id="createBtn"
-      class="w-full bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-bold py-3.5 rounded-xl transition mb-5 cursor-pointer">
+      class="w-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold py-3.5 rounded-xl transition mb-5 cursor-pointer shadow-lg shadow-amber-400/10">
       + Yangi o'yin yaratish
     </button>
 
@@ -91,7 +150,7 @@
     </div>
 
     <div class="flex gap-2">
-      <input id="roomCodeInput" type="text" maxlength="6" placeholder="XONA KODI (6 BELGI)"
+      <input id="roomCodeInput" type="text" maxlength="6" placeholder="XONA KODI"
         class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-center uppercase tracking-widest text-white focus:outline-none focus:border-blue-500" />
       <button id="joinBtn"
         class="bg-blue-600 hover:bg-blue-500 text-white font-semibold px-6 rounded-xl transition cursor-pointer">
@@ -103,56 +162,56 @@
   </div>
 
   <!-- Game Screen -->
-  <div id="gameScreen" class="hidden w-full max-w-md flex flex-col items-center">
-    <!-- Room Code Box -->
-    <div id="roomInfoBox" class="w-full bg-slate-900 border border-slate-800 rounded-xl p-3 mb-4 flex items-center justify-between">
+  <div id="gameScreen" class="hidden w-full max-w-[480px] flex flex-col items-center">
+    <div class="w-full bg-slate-900/90 border border-slate-800 rounded-xl p-3 mb-4 flex items-center justify-between">
       <div>
         <span class="text-xs text-slate-400 block">Xona kodi (do'stingizga yuboring):</span>
-        <span id="displayRoomCode" class="font-mono font-bold text-lg text-yellow-400 tracking-widest">------</span>
+        <span id="displayRoomCode" class="font-mono font-bold text-lg text-amber-400 tracking-widest">------</span>
       </div>
-      <button id="copyCodeBtn" class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-2 rounded-lg text-slate-200 cursor-pointer">
+      <button id="copyCodeBtn" class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-2 rounded-lg text-slate-200 cursor-pointer transition">
         Nusxa olish
       </button>
     </div>
 
-    <!-- Turn indicator -->
     <div class="w-full flex justify-between items-center mb-3 px-1">
-      <div id="opponentLabel" class="text-sm text-slate-300">Raqib kutilmoqda...</div>
-      <div id="turnLabel" class="text-xs font-semibold px-3 py-1 rounded-full bg-slate-800 text-yellow-400">
+      <div id="opponentLabel" class="text-sm text-slate-300 font-medium">Raqib kutilmoqda...</div>
+      <div id="turnLabel" class="text-xs font-semibold px-3 py-1 rounded-full bg-slate-800 text-amber-400">
         Oqlar yurishi
       </div>
     </div>
 
-    <!-- Chessboard -->
-    <div id="board" class="board shadow-2xl"></div>
+    <div class="board-wrapper">
+      <div id="board" class="board"></div>
+    </div>
 
-    <!-- Controls -->
     <div class="w-full flex gap-3 mt-5">
-      <button id="restartBtn" class="flex-1 bg-slate-800 hover:bg-slate-700 py-3 rounded-xl text-sm font-medium cursor-pointer">
+      <button id="restartBtn" class="flex-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 py-3 rounded-xl text-sm font-medium cursor-pointer transition">
         Qayta boshlash
       </button>
-      <button id="leaveBtn" class="bg-red-500/20 hover:bg-red-500/30 text-red-400 px-5 py-3 rounded-xl text-sm font-medium cursor-pointer">
+      <button id="leaveBtn" class="bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-400 px-5 py-3 rounded-xl text-sm font-medium cursor-pointer transition">
         Chiqish
       </button>
     </div>
   </div>
 
   <script>
-    const PIECES = {
-      wp: '♙', wn: '♘', wb: '♗', wr: '♖', wq: '♕', wk: '♔',
-      bp: '♟', bn: '♞', bb: '♝', br: '♜', bq: '♛', bk: '♚'
-    };
+    // BU YERGA O'Z SUPABASE KALITLARINGIZNI QO'YING
+    const SUPABASE_URL = 'https://SIZNING_PROJECT_ID.supabase.co';
+    const SUPABASE_ANON_KEY = 'SIZNING_ANON_PUBLIC_KEY';
+
+    const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    const PIECE_BASE = 'https://cdn.jsdelivr.net/gh/lichess-org/lila@master/public/piece/cburnett/';
+    const getPieceUrl = (color, type) => `${PIECE_BASE}${color}${type.toUpperCase()}.svg`;
 
     const game = new Chess();
-    let peer = null;
-    let conn = null;
     let myColor = 'w';
-    let myName = 'O\'yinchi';
+    let myName = "O'yinchi";
     let selectedSquare = null;
     let lastMove = null;
     let roomCode = '';
+    let channel = null;
 
-    // DOM elements
     const lobbyScreen = document.getElementById('lobbyScreen');
     const gameScreen = document.getElementById('gameScreen');
     const boardEl = document.getElementById('board');
@@ -174,94 +233,106 @@
       return code;
     }
 
-    function enterGame() {
+    function findKingSquare(color) {
+      const board = game.board();
+      const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const p = board[r][c];
+          if (p && p.type === 'k' && p.color === color) {
+            return files[c] + (8 - r);
+          }
+        }
+      }
+      return null;
+    }
+
+    function subscribeRoom(code) {
+      if (channel) db.removeChannel(channel);
+      channel = db
+        .channel('room-' + code)
+        .on(
+          'postgres_changes',
+          { event: 'UPDATE', schema: 'public', table: 'rooms', filter: `code=eq.${code}` },
+          (payload) => {
+            const row = payload.new;
+            game.load(row.fen);
+            lastMove = row.last_move;
+            selectedSquare = null;
+
+            if (myColor === 'w' && row.guest_name) {
+              opponentLabel.textContent = `Raqib: ${row.guest_name} (Qora)`;
+            } else if (myColor === 'b' && row.host_name) {
+              opponentLabel.textContent = `Raqib: ${row.host_name} (Oq)`;
+            }
+
+            renderBoard();
+            updateStatus();
+          }
+        )
+        .subscribe();
+    }
+
+    document.getElementById('createBtn').addEventListener('click', async () => {
+      errorMsg.classList.add('hidden');
+      myName = document.getElementById('playerName').value.trim() || "O'yinchi 1";
+      myColor = 'w';
+      roomCode = generateCode();
+
+      const { error } = await db.from('rooms').insert({
+        code: roomCode,
+        fen: game.fen(),
+        last_move: null,
+        host_name: myName
+      });
+
+      if (error) {
+        return showError("Xona yaratishda xato: " + error.message);
+      }
+
       lobbyScreen.classList.add('hidden');
       gameScreen.classList.remove('hidden');
       statusBadge.classList.remove('hidden');
       displayRoomCode.textContent = roomCode;
+      subscribeRoom(roomCode);
       renderBoard();
       updateStatus();
-    }
-
-    function setupConnection(connection) {
-      conn = connection;
-      statusBadge.textContent = 'Ulangan ●';
-      statusBadge.classList.replace('text-yellow-400', 'text-emerald-400');
-
-      conn.on('open', () => {
-        conn.send({ type: 'hello', name: myName });
-      });
-
-      conn.on('data', (data) => {
-        if (data.type === 'hello') {
-          opponentLabel.textContent = `Raqib: ${data.name} (${myColor === 'w' ? 'Qora' : 'Oq'})`;
-        } else if (data.type === 'move') {
-          game.move({ from: data.from, to: data.to, promotion: 'q' });
-          lastMove = { from: data.from, to: data.to };
-          renderBoard();
-          updateStatus();
-        } else if (data.type === 'restart') {
-          game.reset();
-          lastMove = null;
-          selectedSquare = null;
-          renderBoard();
-          updateStatus();
-        }
-      });
-
-      conn.on('close', () => {
-        opponentLabel.textContent = 'Raqib o\'yindan chiqdi';
-        statusBadge.textContent = 'Uzilgan';
-        statusBadge.classList.replace('text-emerald-400', 'text-red-400');
-      });
-    }
-
-    // Create Room (Host = White)
-    document.getElementById('createBtn').addEventListener('click', () => {
-      errorMsg.classList.add('hidden');
-      myName = document.getElementById('playerName').value.trim() || 'O\'yinchi 1';
-      myColor = 'w';
-      roomCode = generateCode();
-
-      const peerId = 'shaxmat-uz-' + roomCode;
-      peer = new Peer(peerId);
-
-      peer.on('open', () => {
-        enterGame();
-        statusBadge.textContent = 'Raqib kutilmoqda...';
-      });
-
-      peer.on('connection', (connection) => {
-        setupConnection(connection);
-      });
-
-      peer.on('error', (err) => {
-        showError('Ulanishda xato: ' + err.type);
-      });
     });
 
-    // Join Room (Guest = Black)
-    document.getElementById('joinBtn').addEventListener('click', () => {
+    document.getElementById('joinBtn').addEventListener('click', async () => {
       errorMsg.classList.add('hidden');
       const code = document.getElementById('roomCodeInput').value.trim().toUpperCase();
       if (code.length !== 6) {
-        return showError('Iltimos, 6 belgili xona kodini kiriting.');
+        return showError("Iltimos, 6 belgili xona kodini kiriting.");
       }
 
-      myName = document.getElementById('playerName').value.trim() || 'O\'yinchi 2';
+      myName = document.getElementById('playerName').value.trim() || "O'yinchi 2";
       myColor = 'b';
       roomCode = code;
 
-      peer = new Peer();
-      peer.on('open', () => {
-        const connection = peer.connect('shaxmat-uz-' + roomCode);
-        enterGame();
-        setupConnection(connection);
-      });
+      const { data: room, error } = await db
+        .from('rooms')
+        .select('*')
+        .eq('code', code)
+        .single();
 
-      peer.on('error', () => {
-        showError('Xona topilmadi yoki kod xato.');
-      });
+      if (error || !room) {
+        return showError("Xona topilmadi yoki kod xato.");
+      }
+
+      await db.from('rooms').update({ guest_name: myName }).eq('code', code);
+
+      game.load(room.fen);
+      lastMove = room.last_move;
+      opponentLabel.textContent = `Raqib: ${room.host_name || 'Oq'} (Oq)`;
+
+      lobbyScreen.classList.add('hidden');
+      gameScreen.classList.remove('hidden');
+      statusBadge.classList.remove('hidden');
+      displayRoomCode.textContent = roomCode;
+      subscribeRoom(roomCode);
+      renderBoard();
+      updateStatus();
     });
 
     document.getElementById('copyCodeBtn').addEventListener('click', () => {
@@ -271,13 +342,17 @@
       setTimeout(() => btn.textContent = 'Nusxa olish', 1500);
     });
 
-    document.getElementById('restartBtn').addEventListener('click', () => {
+    document.getElementById('restartBtn').addEventListener('click', async () => {
       game.reset();
       lastMove = null;
       selectedSquare = null;
       renderBoard();
       updateStatus();
-      if (conn && conn.open) conn.send({ type: 'restart' });
+      await db.from('rooms').update({
+        fen: game.fen(),
+        last_move: null,
+        updated_at: new Date().toISOString()
+      }).eq('code', roomCode);
     });
 
     document.getElementById('leaveBtn').addEventListener('click', () => {
@@ -291,11 +366,14 @@
       } else if (game.in_draw()) {
         turnLabel.textContent = 'Durang!';
         turnLabel.className = 'text-xs font-bold px-3 py-1 rounded-full bg-slate-700 text-slate-200';
+      } else if (game.in_check()) {
+        turnLabel.textContent = 'Shax!';
+        turnLabel.className = 'text-xs font-bold px-3 py-1 rounded-full bg-red-500/20 text-red-400';
       } else {
         const isMyTurn = game.turn() === myColor;
         turnLabel.textContent = isMyTurn ? 'Sizning yurishingiz' : 'Raqib yurishi...';
         turnLabel.className = isMyTurn
-          ? 'text-xs font-bold px-3 py-1 rounded-full bg-yellow-400/20 text-yellow-400'
+          ? 'text-xs font-bold px-3 py-1 rounded-full bg-amber-400/20 text-amber-400'
           : 'text-xs font-medium px-3 py-1 rounded-full bg-slate-800 text-slate-400';
       }
     }
@@ -305,14 +383,15 @@
       const board = game.board();
       const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
       const validMoves = selectedSquare
-        ? game.moves({ square: selectedSquare, verbose: true }).map(m => m.to)
+        ? game.moves({ square: selectedSquare, verbose: true })
         : [];
+      const checkKingSq = game.in_check() ? findKingSquare(game.turn()) : null;
 
       const rows = myColor === 'w' ? [0,1,2,3,4,5,6,7] : [7,6,5,4,3,2,1,0];
       const cols = myColor === 'w' ? [0,1,2,3,4,5,6,7] : [7,6,5,4,3,2,1,0];
 
-      for (const r of rows) {
-        for (const c of cols) {
+      rows.forEach((r, rowIdx) => {
+        cols.forEach((c, colIdx) => {
           const sqName = files[c] + (8 - r);
           const sqEl = document.createElement('div');
           const isLight = (r + c) % 2 === 0;
@@ -322,23 +401,43 @@
           if (lastMove && (lastMove.from === sqName || lastMove.to === sqName)) {
             sqEl.classList.add('last-move');
           }
-          if (validMoves.includes(sqName)) sqEl.classList.add('valid-dot');
+          if (checkKingSq === sqName) sqEl.classList.add('in-check');
+
+          const moveObj = validMoves.find(m => m.to === sqName);
+          if (moveObj) {
+            sqEl.classList.add(moveObj.captured ? 'valid-capture' : 'valid-dot');
+          }
+
+          // Koordinatalar
+          if (colIdx === 0) {
+            const rankEl = document.createElement('span');
+            rankEl.className = 'coord coord-rank';
+            rankEl.textContent = 8 - r;
+            sqEl.appendChild(rankEl);
+          }
+          if (rowIdx === 7) {
+            const fileEl = document.createElement('span');
+            fileEl.className = 'coord coord-file';
+            fileEl.textContent = files[c];
+            sqEl.appendChild(fileEl);
+          }
 
           const piece = board[r][c];
           if (piece) {
-            const span = document.createElement('span');
-            span.textContent = PIECES[piece.color + piece.type];
-            span.className = piece.color === 'w' ? 'white-piece' : 'black-piece';
-            sqEl.appendChild(span);
+            const img = document.createElement('img');
+            img.src = getPieceUrl(piece.color, piece.type);
+            img.className = 'piece-img';
+            img.draggable = false;
+            sqEl.appendChild(img);
           }
 
           sqEl.addEventListener('click', () => handleSquareClick(sqName));
           boardEl.appendChild(sqEl);
-        }
-      }
+        });
+      });
     }
 
-    function handleSquareClick(sq) {
+    async function handleSquareClick(sq) {
       if (game.turn() !== myColor) return;
 
       if (selectedSquare) {
@@ -348,9 +447,12 @@
           selectedSquare = null;
           renderBoard();
           updateStatus();
-          if (conn && conn.open) {
-            conn.send({ type: 'move', from: move.from, to: move.to });
-          }
+
+          await db.from('rooms').update({
+            fen: game.fen(),
+            last_move: lastMove,
+            updated_at: new Date().toISOString()
+          }).eq('code', roomCode);
           return;
         }
       }
